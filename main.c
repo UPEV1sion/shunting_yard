@@ -1,0 +1,283 @@
+#include <stdio.h>
+#include <string.h>
+#include <assert.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <stdbool.h>
+
+#define MAXTOK 1024
+
+#define ARRAY_LEN(a) (sizeof(a)/sizeof(a[0]))
+
+typedef enum {
+    TOK_NUM,
+    TOK_ADD,
+    TOK_SUB,
+    TOK_MUL,
+    TOK_DIV,
+    TOK_MOD,
+    TOK_NAME,
+    TOK_SIN,
+    TOK_COS,
+    TOK_TAN,
+    TOK_EOF,
+    TOK_INVALID,
+    TOK_OPAREN,
+    TOK_CPAREN,
+} TokenType;
+
+typedef struct {
+    TokenType type;
+    const char *lexeme;
+} Token;
+
+typedef struct {
+    FILE *input;
+    size_t bol;
+    size_t cur;
+    size_t row;
+    int cur_char;
+    Token *cur_tok;
+} Lexer;
+
+int lexer_drop_char(Lexer *lexer)
+{
+    if(lexer->cur_char == EOF) return EOF;
+    return lexer->cur_char = getc(lexer->input);
+}
+
+void lexer_trim_left(Lexer *lexer)
+{
+    while(isspace(lexer->cur_char)) lexer_drop_char(lexer);
+}
+
+Token* token_new(const TokenType type, const char *lexeme)
+{
+    Token *token = malloc(sizeof(Token));
+    assert(token);
+    token->type = type;
+    token->lexeme = strdup(lexeme);
+    assert(token->lexeme);
+    return token;
+}
+
+Token* lexer_next_tok(Lexer *lexer)
+{
+    lexer_trim_left(lexer);
+
+    switch(lexer->cur_char)
+    {
+        case '+': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_ADD, "+");
+        case '-': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_SUB, "-");
+        case '*': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_MUL, "*");
+        case '/': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_DIV, "/");
+        case '%': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_MOD, "%");
+        case '(': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_OPAREN, "(");
+        case ')': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_CPAREN, ")");
+        case EOF: return lexer->cur_tok = token_new(TOK_EOF, "");
+        default: break; 
+    }
+
+    char buf[MAXTOK];
+    size_t i = 0;
+    
+    if(isalpha(lexer->cur_char))
+    {
+        do
+        {
+            buf[i++] = lexer->cur_char;
+            lexer_drop_char(lexer);
+        } while(isalnum(lexer->cur_char) && i < MAXTOK);
+        buf[i] = 0;
+        return lexer->cur_tok = token_new(TOK_NAME, buf);
+    }
+
+    if(isdigit(lexer->cur_char))
+    {
+        do
+        {
+            buf[i++] = lexer->cur_char;
+            lexer_drop_char(lexer);
+        } while(isdigit(lexer->cur_char));
+        buf[i] = 0;
+        return lexer->cur_tok = token_new(TOK_NUM, buf);
+    }
+    
+    return lexer->cur_tok = token_new(TOK_INVALID, "");
+}
+
+Lexer lexer_new(const char *filepath)
+{
+    FILE *f;
+    assert((f = fopen(filepath, "r")) != NULL && "Could not open file!");
+    
+    Lexer lexer = { .input = f };
+    lexer.cur_char = getc(f);
+    lexer_next_tok(&lexer);
+    return lexer;
+}
+
+char* toktype_to_str(const TokenType type)
+{
+    switch(type)
+    {
+        case TOK_NUM: return "TOK_NUM";
+        case TOK_ADD: return "TOK_ADD";
+        case TOK_SUB: return "TOK_SUB";
+        case TOK_MUL: return "TOK_MUL";
+        case TOK_DIV: return "TOK_DIV";
+        case TOK_MOD: return "TOK_MOD";
+        case TOK_NAME: return "TOK_NAME";
+        case TOK_SIN: return "TOK_SIN";
+        case TOK_COS: return "TOK_COS";
+        case TOK_TAN: return "TOK_TAN";
+        case TOK_EOF: return "TOK_EOF";
+        case TOK_OPAREN: return "TOK_OPAREN";
+        case TOK_CPAREN: return "TOK_CPAREN";
+        case TOK_INVALID: return "TOK_INVALID";
+        default: return "";
+    }
+    return "";
+}
+
+int get_precedence(const TokenType type)
+{
+    static const struct {
+        TokenType type;
+        int precedence;
+    } precedence_table[] = {
+        {TOK_ADD, 4},
+        {TOK_SUB, 4},
+        {TOK_MUL, 3},
+        {TOK_DIV, 3},
+        {TOK_MOD, 3}
+    };
+
+    for(size_t i = 0; i < ARRAY_LEN(precedence_table); ++i)
+    {
+        if(precedence_table[i].type == type) return precedence_table[i].precedence;
+    }
+
+    return -1;
+}   
+
+bool is_operator(const TokenType type)
+{
+   static const TokenType ops[] = {
+        TOK_ADD,
+        TOK_SUB,
+        TOK_MUL, 
+        TOK_DIV,
+        TOK_MOD
+    };
+
+    for(size_t i = 0; i < ARRAY_LEN(ops); ++i)
+    {
+        if(ops[i] == type) return true;
+    }
+    
+    return false;
+}
+
+Token* pop_op(void);
+void push_op(Token *op);
+Token* peek_op(void);
+bool is_empty(void);
+
+void shunting_yard(Lexer *lexer)
+{
+    while(lexer->cur_tok->type != TOK_EOF)
+    {
+        if(lexer->cur_tok->type == TOK_NUM)
+        {
+            printf("%s ", lexer->cur_tok->lexeme);
+        }
+        else if(is_operator(lexer->cur_tok->type))
+        {
+            while(!is_empty() 
+                    && is_operator(peek_op()->type)
+                    && get_precedence(peek_op()->type) <= get_precedence(lexer->cur_tok->type))
+            {
+                printf("%s ", pop_op()->lexeme);
+            }
+            push_op(lexer->cur_tok);
+        }
+        else if(lexer->cur_tok->type == TOK_OPAREN)
+        {
+            push_op(lexer->cur_tok);
+        }    
+        else if(lexer->cur_tok->type == TOK_CPAREN)
+        {
+            while(!is_empty() && peek_op()->type != TOK_OPAREN)
+            {
+                printf("%s ", pop_op()->lexeme);
+            }
+
+            if(is_empty())
+            {
+                fprintf(stderr, "error: unmatched parenthesis!\n");
+                exit(69);
+            }
+        
+            pop_op();
+        }
+        lexer_next_tok(lexer);
+    }
+    
+    while(!is_empty())
+    {
+        printf("%s ", pop_op()->lexeme);
+    }
+
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    if(argc < 2)
+    {
+        fprintf(stderr, "error: USAGE: ./%s <filename>\n", argv[0]);
+        return 1;
+    }
+
+    Lexer lexer = lexer_new(argv[1]);
+    shunting_yard(&lexer);
+
+    return 0;
+}
+
+#define MAXOP 1024
+static Token *op_stack[MAXOP];
+static size_t op_ptr;
+
+Token* pop_op(void)
+{
+    if(op_ptr > 0) return op_stack[--op_ptr];
+    fprintf(stderr, "error: operator stack underflow!\n");
+    exit(69);
+}
+
+void push_op(Token *op)
+{
+    if(op_ptr < MAXOP) 
+    {
+        op_stack[op_ptr++] = op;
+    }
+    else 
+    {
+        fprintf(stderr, "error: operator stack overflow!\n");
+        exit(69);
+    }
+}
+
+Token* peek_op(void)
+{
+    if(op_ptr > 0) return op_stack[op_ptr - 1];
+    fprintf(stderr, "error: operator stack underflow!\n");
+    exit(69);
+}
+
+bool is_empty(void)
+{
+    return op_ptr == 0;
+}

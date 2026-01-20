@@ -1,0 +1,8 @@
+*
+
+!*.c
+!*.calc
+!Makefile
+!.gitignore
+!README.md
+!LICENSE
