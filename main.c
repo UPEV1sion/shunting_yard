@@ -317,7 +317,7 @@ int main(int argc, char **argv)
 {
     if(argc < 2)
     {
-        fprintf(stderr, "error: USAGE: ./%s <filename>\n", argv[0]);
+        fprintf(stderr, "error: USAGE: %s <filename>\n", argv[0]);
         return 1;
     }
 
