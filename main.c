@@ -190,7 +190,7 @@ int get_precedence(const TokenType type)
         [TOK_DIV] = 3,
         [TOK_MOD] = 3,
         [TOK_NEG] = 2,
-        [TOK_EXP] = 1
+        [TOK_EXP] = 1,
     };
 
     if(type < 0 || type > TOK_EOF) return false;
@@ -207,7 +207,7 @@ bool is_operator(const TokenType type)
        [TOK_DIV] = true,
        [TOK_MOD] = true,  
        [TOK_NEG] = true,
-       [TOK_EXP] = true
+       [TOK_EXP] = true,
     };
 
     if(type < 0 || type > TOK_EOF) return false;
@@ -220,7 +220,10 @@ bool is_function(const TokenType type)
     static const bool is_function[TOK_EOF + 1] = {
         [TOK_SIN] = true,
         [TOK_COS] = true,
-        [TOK_TAN] = true
+        [TOK_TAN] = true,
+        [TOK_ASIN] = true,
+        [TOK_ACOS] = true,
+        [TOK_ATAN] = true,
     };
 
     if(type < 0 || type > TOK_EOF) return false;
