@@ -16,10 +16,14 @@ typedef enum {
     TOK_MUL,
     TOK_DIV,
     TOK_MOD,
+    TOK_EXP,
     TOK_NAME,
     TOK_SIN,
     TOK_COS,
     TOK_TAN,
+    TOK_ASIN,
+    TOK_ACOS,
+    TOK_ATAN,
     TOK_NEG,
     TOK_INVALID,
     TOK_OPAREN,
@@ -39,7 +43,10 @@ static const struct {
     {TOK_NEG, "neg"},
     {TOK_SIN, "sin"},
     {TOK_COS, "cos"},
-    {TOK_TAN, "tan"}
+    {TOK_TAN, "tan"},
+    {TOK_ASIN, "asin"},
+    {TOK_ACOS, "acos"},
+    {TOK_ATAN, "atan"},
 };
 
 typedef struct {
@@ -91,6 +98,7 @@ Token* lexer_next_tok(Lexer *lexer)
         case '*': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_MUL, "*");
         case '/': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_DIV, "/");
         case '%': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_MOD, "%");
+        case '^': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_EXP, "^");
         case '(': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_OPAREN, "(");
         case ')': lexer_drop_char(lexer); return lexer->cur_tok = token_new(TOK_CPAREN, ")");
         case EOF: return lexer->cur_tok = token_new(TOK_EOF, "");
@@ -98,16 +106,16 @@ Token* lexer_next_tok(Lexer *lexer)
     }
 
     char buf[MAXTOK];
-    size_t i = 0;
+    size_t len = 0;
     
     if(isalpha(lexer->cur_char))
     {
         do
         {
-            buf[i++] = lexer->cur_char;
+            buf[len++] = (char) lexer->cur_char;
             lexer_drop_char(lexer);
-        } while(isalnum(lexer->cur_char) && i < MAXTOK);
-        buf[i] = 0;
+        } while(isalnum(lexer->cur_char) && len < MAXTOK);
+        buf[len] = 0;
 
         for(size_t i = 0; i < ARRAY_LEN(LIT_TOKENS); ++i)
         {
@@ -124,10 +132,10 @@ Token* lexer_next_tok(Lexer *lexer)
     {
         do
         {
-            buf[i++] = lexer->cur_char;
+            buf[len++] = (char) lexer->cur_char;
             lexer_drop_char(lexer);
         } while(isdigit(lexer->cur_char));
-        buf[i] = 0;
+        buf[len] = 0;
         return lexer->cur_tok = token_new(TOK_NUM, buf);
     }
     
@@ -155,10 +163,14 @@ char* toktype_to_str(const TokenType type)
         case TOK_MUL: return "TOK_MUL";
         case TOK_DIV: return "TOK_DIV";
         case TOK_MOD: return "TOK_MOD";
+        case TOK_EXP: return "TOK_EXP";
         case TOK_NAME: return "TOK_NAME";
         case TOK_SIN: return "TOK_SIN";
         case TOK_COS: return "TOK_COS";
         case TOK_TAN: return "TOK_TAN";
+        case TOK_ATAN: return "TOK_ATAN";
+        case TOK_ASIN: return "TOK_ASIN";
+        case TOK_ACOS: return "TOK_ACOS";
         case TOK_NEG: return "TOK_NEG";
         case TOK_EOF: return "TOK_EOF";
         case TOK_OPAREN: return "TOK_OPAREN";
@@ -177,7 +189,8 @@ int get_precedence(const TokenType type)
         [TOK_MUL] = 3,
         [TOK_DIV] = 3,
         [TOK_MOD] = 3,
-        [TOK_NEG] = 2
+        [TOK_NEG] = 2,
+        [TOK_EXP] = 1
     };
 
     if(type < 0 || type > TOK_EOF) return false;
@@ -193,7 +206,8 @@ bool is_operator(const TokenType type)
        [TOK_MUL] = true,
        [TOK_DIV] = true,
        [TOK_MOD] = true,  
-       [TOK_NEG] = true
+       [TOK_NEG] = true,
+       [TOK_EXP] = true
     };
 
     if(type < 0 || type > TOK_EOF) return false;
@@ -216,13 +230,54 @@ bool is_function(const TokenType type)
 
 bool is_left_associative(const TokenType type)
 {
-    return type != TOK_NEG;
+    return type != TOK_NEG && type != TOK_EXP;
 }
 
 Token* pop_tok(void);
 void push_tok(Token *tok);
 Token* peek_tok(void);
 bool is_empty(void);
+
+void handle_operator(const Lexer *lexer)
+{
+    while(!is_empty() && is_operator(peek_tok()->type))
+    {
+
+        const int cur_p = get_precedence(lexer->cur_tok->type);
+        const int peek_p = get_precedence(peek_tok()->type);
+
+        if(peek_p < cur_p || (peek_p == cur_p && is_left_associative(lexer->cur_tok->type)))
+        {
+            printf("%s ", pop_tok()->lexeme);
+        }
+        else
+        {
+            break;
+        }
+    }
+    push_tok(lexer->cur_tok);
+}
+
+void handle_closing_paren(void)
+{
+    while(!is_empty() && peek_tok()->type != TOK_OPAREN)
+    {
+        printf("%s ", pop_tok()->lexeme);
+    }
+
+    if(is_empty())
+    {
+        fprintf(stderr, "error: unmatched parenthesis!\n");
+        exit(69);
+    }
+
+    pop_tok();
+
+    if(!is_empty() && is_function(peek_tok()->type))
+    {
+        printf("%s ", pop_tok()->lexeme);
+    }
+}
 
 void shunting_yard(Lexer *lexer)
 {
@@ -232,52 +287,17 @@ void shunting_yard(Lexer *lexer)
         {
             printf("%s ", lexer->cur_tok->lexeme);
         }
-        else if(is_function(lexer->cur_tok->type))
+        else if(is_function(lexer->cur_tok->type) || lexer->cur_tok->type == TOK_OPAREN)
         {
             push_tok(lexer->cur_tok);
         }
         else if(is_operator(lexer->cur_tok->type))
         {    
-            while(!is_empty() && is_operator(peek_tok()->type))
-            {
-                
-                const int cur_p = get_precedence(lexer->cur_tok->type);
-                const int peek_p = get_precedence(peek_tok()->type);
-    
-                if(peek_p < cur_p || (peek_p == cur_p && is_left_associative(lexer->cur_tok->type)))
-                {
-                    printf("%s ", pop_tok()->lexeme);
-                }
-                else
-                {
-                    break;
-                }
-            }
-            push_tok(lexer->cur_tok);
+            handle_operator(lexer);
         }
-        else if(lexer->cur_tok->type == TOK_OPAREN)
-        {
-            push_tok(lexer->cur_tok);
-        }    
         else if(lexer->cur_tok->type == TOK_CPAREN)
         {
-            while(!is_empty() && peek_tok()->type != TOK_OPAREN)
-            {
-                printf("%s ", pop_tok()->lexeme);
-            }
-
-            if(is_empty())
-            {
-                fprintf(stderr, "error: unmatched parenthesis!\n");
-                exit(69);
-            }
-        
-            pop_tok();
-
-            if(!is_empty() && is_function(peek_tok()->type))
-            {
-                printf("%s ", pop_tok()->lexeme);
-            }
+            handle_closing_paren();
         }
         lexer_next_tok(lexer);
     }
@@ -300,6 +320,12 @@ int main(int argc, char **argv)
 
     Lexer lexer = lexer_new(argv[1]);
     shunting_yard(&lexer);
+
+    // while(lexer.cur_tok->type != TOK_EOF)
+    // {
+    //     puts(toktype_to_str(lexer.cur_tok->type));
+    //     lexer_next_tok(&lexer);
+    // }
 
     return 0;
 }
