@@ -5,6 +5,11 @@
 #include <ctype.h>
 #include <stdbool.h>
 
+#define ARENA_IMPLEMENTATION
+#include "arena.h"
+
+static Arena *arena; 
+
 #define MAXTOK 1024
 
 #define ARRAY_LEN(a) (sizeof(a)/sizeof(a[0]))
@@ -79,10 +84,10 @@ void lexer_trim_left(Lexer *lexer)
 
 Token* token_new(const TokenType type, const char *lexeme)
 {
-    Token *token = malloc(sizeof(Token));
+    Token *token = arena_alloc(arena, sizeof(Token));
     assert(token);
     token->type = type;
-    token->lexeme = strdup(lexeme);
+    token->lexeme = arena_strdup(arena, lexeme);
     assert(token->lexeme);
     return token;
 }
@@ -151,6 +156,11 @@ Lexer lexer_new(const char *filepath)
     lexer.cur_char = getc(f);
     lexer_next_tok(&lexer);
     return lexer;
+}
+
+void lexer_free(Lexer lexer)
+{
+    fclose(lexer.input);
 }
 
 char* toktype_to_str(const TokenType type)
@@ -321,14 +331,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    arena = arena_new(1024);
     Lexer lexer = lexer_new(argv[1]);
     shunting_yard(&lexer);
-
-    // while(lexer.cur_tok->type != TOK_EOF)
-    // {
-    //     puts(toktype_to_str(lexer.cur_tok->type));
-    //     lexer_next_tok(&lexer);
-    // }
+    lexer_free(lexer);
+    arena_free(arena);
 
     return 0;
 }
