@@ -5,6 +5,7 @@
 !*.calc
 !Makefile
 !.gitignore
+!src/
 !src/**
 !README.md
 !LICENSE
