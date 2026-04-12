@@ -334,7 +334,7 @@ int main(int argc, char **argv)
     arena = arena_new(1024);
     Lexer lexer = lexer_new(argv[1]);
     shunting_yard(&lexer);
-    lexer_free(lexer);
+    // lexer_free(lexer);
     arena_free(arena);
 
     return 0;

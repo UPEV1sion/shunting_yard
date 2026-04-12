@@ -1,6 +1,6 @@
 # Shunting Yard Expression Parser
 
-This Project implements a minimal infix-to-postfix (Reverse Polish Notation) converter using Dijkstra's Shunting Yard algorithm, written in C.
+This Project implements a minimal infix-to-postfix (Reverse Polish Notation) converter using [Dijkstra's Shunting Yard algorithm](https://en.wikipedia.org/wiki/Shunting_yard_algorithm), written in C.
 It supports basics arithmetic expressions with operator precedence and parenthesis.
 
 
