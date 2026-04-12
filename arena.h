@@ -47,7 +47,11 @@ ARDEF Arena* arena_new(size_t capacity)
     arena->capacity = capacity;
     arena->count = 0;
     arena->items = malloc(capacity);
-    if(!arena->items) return NULL;
+    if(!arena->items)
+    {
+        free(arena);
+        return NULL;
+    }
     arena->next = NULL;
     return arena;
 }
